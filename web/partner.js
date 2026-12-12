@@ -72,7 +72,7 @@ document.addEventListener('change',async e=>{
   }catch(err){say(err.message)}
 });
 onTap(async(a,v)=>{
-  if(a==='login'){audio=audio||new AudioContext();who={id:val('id').toUpperCase(),pw:val('pw')};await call();if(who){store.set('gk_partner',who);form.pw='';awake()}return}
+  if(a==='login'){audio=audio||new AudioContext();who={id:val('id').toUpperCase(),pw:val('pw')};await call();if(who){store.set('gk_partner',who);form.pw='';awake();syncPartnerPush()}return}
   if(a==='logout'){if(data&&data.online)await call('online',{on:false});return out()}
   if(a==='online'){audio=audio||new AudioContext();await call('online',{on:!data.online});say(data.online?'You are online':'You are offline');return awake()}
   if(a==='sel'){sel=v;return render()}
@@ -93,6 +93,27 @@ onTap(async(a,v)=>{
   if(a==='paid'){const d=await pay({rider:who.id,pw:who.pw,no:+v});if(!d.paid)return say('Not paid yet');await call();closeSheet();return say('Payment received ✓ Now mark delivered')}
   if(a==='deliver'){await call('deliver',{no:+v,pin:val('pin')});if(data.orders.some(o=>o.no==v&&o.status==='Delivered')){closeSheet();say('Delivered ✅')}return}
 });
+let fcmSaved='';
+async function syncPartnerPush(){
+  if(!who||!window.Capacitor||!window.Capacitor.isNativePlatform())return;
+  try{
+    const {PushNotifications}=window.Capacitor.Plugins;
+    let p=await PushNotifications.checkPermissions();
+    if(p.receive!=='granted')p=await PushNotifications.requestPermissions();
+    if(p.receive!=='granted')return;
+    if(!window._gkPushInit){
+      window._gkPushInit=true;
+      PushNotifications.addListener('registration',async t=>{
+        if(who&&t.value&&fcmSaved!==who.id+':'+t.value){
+          fcmSaved=who.id+':'+t.value;
+          await call('fcm_token',{token:t.value}).catch(()=>{});
+        }
+      });
+    }
+    await PushNotifications.register();
+  }catch(e){}
+}
+
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 function tick(){if(who)call().catch(e=>say(e.message))}
-render();tick();setInterval(tick,6000);
+render();tick();syncPartnerPush();setInterval(tick,6000);
