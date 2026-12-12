@@ -1,5 +1,5 @@
 const LINKS=()=>`<p class="mut" style="text-align:center">${[["contact","Contact us"],["about","About"],["privacy","Privacy"],["terms","Terms"],["refund","Refunds"],["delivery","Delivery"]].map(([k,l])=>`<a href="info.html#${k}">${l}</a>`).join(" · ")}</p>`;
-let method='cod',villages=null,cat=null,mine=[],catFilter='';
+let method='cod',villages=null,cat=null,mine=[],catFilter='',custFcm='';
 let village=store.get('gk_village',null),cart=store.get('gk_cart',{shop:null,items:{}});
 const me=store.get('gk_me',{});Object.assign(form,{name:me.name,phone:me.phone,addr:me.addr});
 const tokens=()=>store.get('gk_orders',[]);
@@ -121,7 +121,7 @@ onTap(async(a,v)=>{
   if(a==='drop'){delete cart.items[v];saveCart();return render()}
   if(a==='saveme'){store.set('gk_me',{name:val('name'),phone:val('phone'),addr:val('addr')});return say('Saved')}
   if(a==='place'){
-    const r=await rpc(method==='online'?'place_online':'place_order',{p_village:village.id,p_shop:cart.shop,p_items:lines().map(x=>({id:x.it.id,q:x.q})),p_name:val('name'),p_phone:val('phone'),p_address:val('addr'),p_note:val('note')});
+    const r=await rpc(method==='online'?'place_online':'place_order',{p_village:village.id,p_shop:cart.shop,p_items:lines().map(x=>({id:x.it.id,q:x.q})),p_name:val('name'),p_phone:val('phone'),p_address:val('addr'),p_note:val('note'),p_fcm_token:custFcm});
     store.set('gk_me',{name:val('name'),phone:val('phone'),addr:val('addr')});store.set('gk_orders',[r,...tokens()].slice(0,20));
     cart={shop:null,items:{}};saveCart();form.note='';await load();location.hash='#/order/'+r.no;if(method==='online')return payNow(r.no);say('Order placed! 🎉');return}
   if(a==='paym'){method=v;return render()}
@@ -134,3 +134,21 @@ onTap(async(a,v)=>{
 window.addEventListener('hashchange',()=>{closeSheet();render();scrollTo(0,0)});
 (async()=>{if(!village)await chooseVillage().catch(e=>say(e.message));await load()})();
 let n=0;setInterval(()=>{if(document.hidden||!village)return;n++;if(mine.some(active)||n%3===0)load()},8000);
+
+(async()=>{
+  if(!window.Capacitor||!window.Capacitor.isNativePlatform())return;
+  try{
+    const {PushNotifications}=window.Capacitor.Plugins;
+    let p=await PushNotifications.checkPermissions();
+    if(p.receive!=='granted')p=await PushNotifications.requestPermissions();
+    if(p.receive!=='granted')return;
+    PushNotifications.addListener('registration',t=>{custFcm=t.value||''});
+    PushNotifications.addListener('pushNotificationReceived',()=>load());
+    PushNotifications.addListener('pushNotificationActionPerformed',e=>{
+      const no=e.notification&&e.notification.data&&e.notification.data.order_no;
+      if(no)location.hash='#/order/'+no;
+      load();
+    });
+    await PushNotifications.register();
+  }catch(e){}
+})();
