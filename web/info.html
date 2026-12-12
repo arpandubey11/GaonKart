@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GaonKart: contact and policies</title><link rel="stylesheet" href="style.css"></head><body class="customer">
+<div id="app"></div><div id="sheet" class="sheet" hidden></div><div id="toast" role="status" hidden></div>
+<script src="config.js"></script><script src="common.js"></script><script>
+const P={contact:'Contact us',about:'About us',privacy:'Privacy policy',terms:'Terms and conditions',refund:'Refund and cancellation',delivery:'Delivery policy'};
+let info;
+function show(){
+  if(!info)return;const k=P[location.hash.slice(1)]?location.hash.slice(1):'contact';
+  const body=k==='contact'?[['phone','Phone'],['email','Email'],['address','Address'],['hours','Working hours']].map(([f,l])=>`<p><b>${l}</b><br>${esc(info[f]||'Will be added soon')}</p>`).join(''):`<p style="white-space:pre-wrap">${esc(info[k])}</p>`;
+  draw(`<div class="top"><h1><a href="./">← GaonKart</a></h1></div><div class="pad"><h2>${P[k]}</h2><div class="card">${body}</div>${Object.entries(P).map(([i,l])=>`<a class="card" href="#${i}">${l} →</a>`).join('')}</div>`);
+}
+window.addEventListener('hashchange',()=>{show();scrollTo(0,0)});
+rpc('site_info').then(d=>{info=d;show()}).catch(e=>say(e.message));
+</script></body></html>
