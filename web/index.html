@@ -1,4 +1,18 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GaonKart</title><link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#ffd23f"></head><body class="customer">
 <div id="app"><div class="skel"></div><div class="skel"></div></div><div id="sheet" class="sheet" hidden></div><div id="toast" role="status" hidden></div>
-<script src="config.js"></script><script src="common.js"></script><script src="customer.js"></script></body></html>
+<script src="config.js"></script><script src="common.js"></script><script src="customer.js"></script>
+<!-- Firebase Auth SDK for Mobile OTP -->
+<div id="recaptcha-container"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+  firebase.initializeApp({
+    apiKey: "AIzaSyBMkuY2q1f40GauEIXYf4JQitciblDZBdc",
+    authDomain: "gaonkart-9b6bd.firebaseapp.com",
+    projectId: "gaonkart-9b6bd",
+    storageBucket: "gaonkart-9b6bd.firebasestorage.app",
+    messagingSenderId: "1010301326263",
+    appId: "1:1010301326263:web:45e352b3f0e763999c0e32"
+  });
+</script></body></html>

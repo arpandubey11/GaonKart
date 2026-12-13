@@ -1,12 +1,14 @@
 const LINKS=()=>`<p class="mut" style="text-align:center">${[["contact","Contact us"],["about","About"],["privacy","Privacy"],["terms","Terms"],["refund","Refunds"],["delivery","Delivery"]].map(([k,l])=>`<a href="info.html#${k}">${l}</a>`).join(" · ")}</p>`;
-let method='cod',villages=null,cat=null,mine=[],catFilter='',custFcm='';
+let method='cod',villages=null,cat=null,mine=[],catFilter='',custFcm='',otpRes=null,otpBusy=false;
 let village=store.get('gk_village',null),cart=store.get('gk_cart',{shop:null,items:{}});
-const me=store.get('gk_me',{});Object.assign(form,{name:me.name,phone:me.phone,addr:me.addr});
+const me=store.get('gk_me',{});Object.assign(form,{name:me.name||'',phone:me.phone||'',addr:me.addr||''});
 const tokens=()=>store.get('gk_orders',[]);
 const shopOf=id=>cat&&cat.shops.find(s=>s.id===id);
 const saveCart=()=>store.set('gk_cart',cart);
+const isVerified=()=>{const m=store.get('gk_me',{});return !!(m.verified&&m.phone&&m.phone===val('phone'))};
 const lines=()=>{const s=shopOf(cart.shop);return s?Object.entries(cart.items).map(([id,q])=>({it:s.items.find(i=>i.id==id),q})).filter(x=>x.it):[]};
 const route=()=>location.hash.slice(2).split('/');
+
 function stepper(s,i){
   if(!i.in_stock)return '<span class="mut">Out of stock</span>';
   if(!s.online)return '<span class="mut">Shop offline</span>';
@@ -20,10 +22,19 @@ const bar=()=>{const l=lines(),n=l.reduce((t,x)=>t+x.q,0);return n?`<a class="ca
 const head=(title,sub,back)=>`<div class="top"><div class="row" style="justify-content:flex-start">${back?`<a href="${back}" aria-label="Back" style="font-size:24px">←</a>`:''}<div><h1>${title}</h1>${sub?`<small>${sub}</small>`:''}</div></div></div>`;
 const active=o=>!['Delivered','Rejected','Cancelled'].includes(o.status);
 
+function phoneVerifyBox(){
+  const ver=isVerified();
+  if(ver)return `<div class="row" style="margin-bottom:10px"><span class="tag g">✓ Mobile Verified (${esc(val('phone'))})</span>${btn('Change','change_phone')}</div>`;
+  return `${inp('phone','10-digit mobile number','tel','maxlength="10"')}
+  ${otpRes?`<div class="row" style="margin-bottom:10px">${inp('otp','Enter 6-digit OTP','tel','maxlength="6"')}${btn(otpBusy?'Checking…':'Verify OTP','verify_otp','','p')}</div>`:
+  `<div style="margin-bottom:10px">${btn(otpBusy?'Sending OTP…':'Send OTP to verify number','send_otp','','w')}</div>`}`;
+}
+
 function home(){
   const q=val('q').toLowerCase();
   const all=cat.shops.flatMap(s=>s.items.map(i=>({s,i})));
   const found=all.filter(({i})=>(!catFilter||i.category===catFilter)&&(!q||i.name.toLowerCase().includes(q)));
+  const popular=found.filter(x=>x.s.online&&x.i.in_stock).slice(0,8);
   const cats=Object.keys(CATS).filter(c=>all.some(x=>x.i.category===c));
   const running=mine.find(active);
   return `<div class="top"><div class="row"><div data-a="village" style="cursor:pointer"><small>Delivering to</small><h1>📍 ${esc(village.name)} ▾</h1></div><h1>GaonKart</h1></div>${inp('q','Search “atta”, “milk”, “potato”…','search','class="search"')}</div><div class="pad">
@@ -31,7 +42,7 @@ function home(){
   ${cats.length?`<div class="chips">${[['','All','🛍️'],...cats.map(c=>[c,c,CATS[c]])].map(([v,l,e])=>`<button class="chip ${catFilter===v?'on':''}" data-a="cat" data-v="${v}"><i>${e}</i>${l}</button>`).join('')}</div>`:''}
   ${q||catFilter?`<h2>${found.length} item${found.length===1?'':'s'}</h2><div class="grid">${found.map(x=>product(x.s,x.i,true)).join('')}</div>`:
    `<h2>Shops near you</h2>${cat.shops.map(s=>`<a class="card" href="#/shop/${s.id}">${pic(s.photo,'🏪','banner '+(s.online?'':'off'))}<div class="row" style="margin-top:8px"><div class="grow"><b>${esc(s.name)}</b><div class="mut">${esc(s.address)}</div></div><span>${s.rating?'⭐ '+s.rating+' ':''}<span class="tag ${s.online?'g':'r'}">${s.online?'Online':'Offline'}</span></span></div></a>`).join('')||'<div class="card mut">No shop in this village yet. Shops are joining soon.</div>'}
-   ${found.length?`<h2>Popular items</h2><div class="grid">${found.filter(x=>x.s.online&&x.i.in_stock).slice(0,8).map(x=>product(x.s,x.i,true)).join('')}</div>`:''}`}
+   ${popular.length?`<h2>Popular items</h2><div class="grid">${popular.map(x=>product(x.s,x.i,true)).join('')}</div>`:''}`}
   ${LINKS()}</div>${bar()}${nav('home')}`;
 }
 function shopPage(id){
@@ -43,11 +54,12 @@ function cartPage(){
   const l=lines(),s=shopOf(cart.shop);
   if(!l.length)return head('Your cart','','#/home')+'<div class="pad"><div class="card">Your cart is empty. <a href="#/home"><b>Browse shops →</b></a></div></div>';
   const sub=l.reduce((t,x)=>t+x.q*x.it.price,0);
+  const ver=isVerified();
   return head('Checkout',esc(s.name),'#/shop/'+s.id)+`<div class="pad"><div class="card">${l.map(({it,q})=>`<div class="row" style="margin-bottom:8px">${pic(it.photo,CATS[it.category]||'📦','sm')}<div class="grow">${esc(it.name)}<div class="mut">${esc(it.unit)} · ₹${it.price}</div>${it.in_stock?'':'<span class="tag r">Out of stock, remove it</span>'}</div>${it.in_stock&&s.online?stepper(s,it):btn('Remove','drop',it.id,'d')}</div>`).join('')}</div>
   <div class="card"><div class="row"><span>Items total</span><span>₹${sub}</span></div><div class="row"><span>Delivery charge</span><span>₹${cat.fee}</span></div><div class="row"><b>To pay</b><b>₹${sub+cat.fee}</b></div></div>
-  <h2>Payment</h2><div class="row">${btn('💵 Cash on delivery','paym','cod','grow '+(method==='cod'?'p':''))}${'<button class="grow" disabled style="opacity:.55">📱 Online · Coming soon</button>'}</div>
-  <h2>Delivery details · ${esc(village.name)}</h2>${inp('name','Name / नाम')}${inp('phone','10-digit mobile','tel','maxlength="10"')}${inp('addr','House, street and landmark / पता')}${inp('note','Note for shop (optional)')}
-  ${s.online?btn(`Place order · ₹${sub+cat.fee}`,'place','','p w'):'<div class="card tag r">Shop is offline. Try again later.</div>'}</div>`;
+  <h2>Payment</h2><div class="row">${btn('💵 Cash on delivery','paym','cod','grow '+(method==='cod'?'p':''))}${btn('📱 Pay Online','paym','online','grow '+(method==='online'?'p':''))}</div>
+  <h2>Delivery details · ${esc(village.name)}</h2>${inp('name','Name / नाम')}${phoneVerifyBox()}${inp('addr','House, street and landmark / पता')}${inp('note','Note for shop (optional)')}
+  ${!s.online?'<div class="card tag r">Shop is offline. Try again later.</div>':!ver?'<div class="card mut">Please verify your mobile number with OTP above to place your order.</div>':btn(`Place order · ₹${sub+cat.fee}`,'place','','p w')}</div>`;
 }
 function ordersPage(){
   return head('Your orders')+`<div class="pad">${mine.map(o=>`<a class="card" href="#/order/${o.no}"><div class="row"><b>${esc(o.shop_name)}</b>${tag(o.status)}</div><div class="mut">#${o.no} · ${o.items.map(i=>esc(i.name)+' × '+i.q).join(', ')}</div><b>₹${o.total}</b></a>`).join('')||'<div class="card mut">No orders yet.</div>'}</div>${bar()}${nav('orders')}`;
@@ -68,7 +80,7 @@ function orderPage(no){
 }
 function accountPage(){
   return head('Account')+`<div class="pad"><div class="card row"><span>📍 ${esc(village.name)}</span>${btn('Change village','village')}</div>
-  <h2>Saved details</h2>${inp('name','Name')}${inp('phone','Mobile','tel','maxlength="10"')}${inp('addr','Address')}${btn('Save','saveme','','p w')}${LINKS()}</div>${bar()}${nav('account')}`;
+  <h2>Saved details</h2>${inp('name','Name')}${phoneVerifyBox()}${inp('addr','Address')}${btn('Save','saveme','','p w')}${LINKS()}</div>${bar()}${nav('account')}`;
 }
 function render(){
   if(!village||!cat)return;
@@ -77,10 +89,11 @@ function render(){
 }
 async function payNow(no){
   const x=tokens().find(t=>t.no==no);if(!x)return;
-  say('Opening payment…');const d=await pay({token:x.token,back:location.href.split('#')[0]+'#/order/'+no});
+  say('Opening payment…');
+  const base=location.protocol.startsWith('http')&&!location.hostname.includes('localhost')?location.href.split('#')[0]:'https://gaonkart.netlify.app/';
+  const d=await pay({token:x.token,back:base+'#/order/'+no});
   if(d.paid){await load();return say('Payment received ✓')}location.href=d.url;
 }
-// ask the server about unpaid online orders
 setInterval(()=>{if(document.hidden)return;for(const o of mine)if(o.pay_method==='online'&&!o.paid&&o.cf_link&&active(o)){const x=tokens().find(t=>t.no===o.no);if(x)pay({token:x.token}).then(d=>d.paid&&load()).catch(()=>{})}},10000);
 function km(a,b){const r=Math.PI/180,x=(b.lng-a.lng)*r*Math.cos((a.lat+b.lat)*r/2),y=(b.lat-a.lat)*r;return Math.hypot(x,y)*6371}
 function villageSheet(list){
@@ -119,10 +132,45 @@ onTap(async(a,v)=>{
     return add(sid,id,a==='more'?1:-1)}
   if(a==='replace'){const [sid,id]=v.split(':');closeSheet();cart={shop:null,items:{}};return add(sid,id,1)}
   if(a==='drop'){delete cart.items[v];saveCart();return render()}
-  if(a==='saveme'){store.set('gk_me',{name:val('name'),phone:val('phone'),addr:val('addr')});return say('Saved')}
+  if(a==='change_phone'){const m=store.get('gk_me',{});m.verified=false;store.set('gk_me',m);otpRes=null;form.otp='';return render()}
+  if(a==='send_otp'){
+    const ph=val('phone').trim();
+    if(!/^[6-9][0-9]{9}$/.test(ph))return say('Enter a valid 10-digit mobile number');
+    if(!window.firebase||!firebase.auth)return say('OTP service loading, try again');
+    otpBusy=true;render();
+    try{
+      if(!window._gkRecaptcha)window._gkRecaptcha=new firebase.auth.RecaptchaVerifier('recaptcha-container',{size:'invisible'});
+      otpRes=await firebase.auth().signInWithPhoneNumber('+91'+ph,window._gkRecaptcha);
+      say('OTP sent to +91 '+ph);
+    }catch(err){say(err.message||'Could not send OTP')}
+    otpBusy=false;return render();
+  }
+  if(a==='verify_otp'){
+    if(!otpRes)return say('Send OTP first');
+    const code=val('otp').trim();
+    if(!/^\d{6}$/.test(code))return say('Enter the 6-digit OTP');
+    otpBusy=true;render();
+    try{
+      await otpRes.confirm(code);
+      const m=store.get('gk_me',{});
+      store.set('gk_me',{...m,name:val('name'),phone:val('phone').trim(),addr:val('addr'),verified:true});
+      otpRes=null;form.otp='';
+      say('Mobile number verified ✓');
+    }catch(err){say('Wrong OTP. Please try again')}
+    otpBusy=false;return render();
+  }
+  if(a==='saveme'){
+    const m=store.get('gk_me',{});
+    const ph=val('phone').trim();
+    store.set('gk_me',{name:val('name'),phone:ph,addr:val('addr'),verified:!!(m.verified&&m.phone===ph)});
+    return say('Saved');
+  }
   if(a==='place'){
-    const r=await rpc(method==='online'?'place_online':'place_order',{p_village:village.id,p_shop:cart.shop,p_items:lines().map(x=>({id:x.it.id,q:x.q})),p_name:val('name'),p_phone:val('phone'),p_address:val('addr'),p_note:val('note'),p_fcm_token:custFcm});
-    store.set('gk_me',{name:val('name'),phone:val('phone'),addr:val('addr')});store.set('gk_orders',[r,...tokens()].slice(0,20));
+    if(!isVerified())return say('Please verify your mobile number with OTP first');
+    const r=await rpc(method==='online'?'place_online':'place_order',{p_village:village.id,p_shop:cart.shop,p_items:lines().map(x=>({id:x.it.id,q:x.q})),p_name:val('name'),p_phone:val('phone').trim(),p_address:val('addr'),p_note:val('note'),p_fcm_token:custFcm});
+    const m=store.get('gk_me',{});
+    store.set('gk_me',{...m,name:val('name'),phone:val('phone').trim(),addr:val('addr'),verified:true});
+    store.set('gk_orders',[r,...tokens()].slice(0,20));
     cart={shop:null,items:{}};saveCart();form.note='';await load();location.hash='#/order/'+r.no;if(method==='online')return payNow(r.no);say('Order placed! 🎉');return}
   if(a==='paym'){method=v;return render()}
   if(a==='paynow')return payNow(+v);
